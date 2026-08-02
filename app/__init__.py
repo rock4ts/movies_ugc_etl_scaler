@@ -1,0 +1,1 @@
+"""UGC ETL scaler application."""
