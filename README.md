@@ -81,8 +81,11 @@ copyable template are in [`.env.example`](.env.example).
 - `GROUP_ID` (default `ugc-etl`).
 - `MIN_WORKERS` (default `1`).
 - `MAX_WORKERS` (default `4`): hardware safety cap before Kafka partition cap.
-- `SINGLE_WORKER_THROUGHPUT` (default `150000` rows/s).
-- `ADDITIONAL_WORKER_THROUGHPUT` (default `15000` rows/s per extra worker).
+- `SINGLE_WORKER_THROUGHPUT` (default `150000` rows/s) and
+  `ADDITIONAL_WORKER_THROUGHPUT` (default `15000` rows/s per extra worker):
+  the only defaults inferred from the ClickHouse profiler `write_read`
+  insert-throughput test (batch size `50000`, matching `ETL_BATCH_SIZE`;
+  cluster totaling 8 CPUs and 8 GB RAM — 4 nodes × 2 CPUs / 2 GB).
 - `TARGET_DRAIN_SECONDS` (default `600`): backlog drain target window.
 - `TARGET_UTILIZATION` (default `0.8`): utilization limit for scale-up
   capacity checks.
