@@ -2,7 +2,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt, field_validator, model_validator
+from pydantic import (
+    Field,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -70,9 +77,7 @@ class Settings(BaseSettings):
         if not 0 < self.scale_down_utilization < 1:
             raise ValueError("SCALE_DOWN_UTILIZATION must satisfy 0 < value < 1")
         if self.scale_down_utilization >= self.target_utilization:
-            raise ValueError(
-                "SCALE_DOWN_UTILIZATION must be less than TARGET_UTILIZATION"
-            )
+            raise ValueError("SCALE_DOWN_UTILIZATION must be less than TARGET_UTILIZATION")
         if not self.project_dir.exists():
             raise ValueError(f"PROJECT_DIR does not exist: {self.project_dir}")
         if not self.project_dir.is_dir():

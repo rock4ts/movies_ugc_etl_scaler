@@ -116,10 +116,12 @@ def test_estimate_incoming_rate_uses_shared_non_negative_deltas() -> None:
 
 def test_lock_prevents_overlapping_runs(tmp_path: Path) -> None:
     lock_path = tmp_path / "scale.lock"
-    with exclusive_lock(lock_path):
-        with pytest.raises(RuntimeError, match="still active"):
-            with exclusive_lock(lock_path):
-                pass
+    with (
+        exclusive_lock(lock_path),
+        pytest.raises(RuntimeError, match="still active"),
+        exclusive_lock(lock_path),
+    ):
+        pass
 
 
 def test_settings_load_unprefixed_environment(
@@ -231,7 +233,9 @@ def test_compose_backend_wraps_subprocess_errors(
 
 
 class FakePartition:
-    def __init__(self, topic: str, partition: int, offset: int | None, error: object = None) -> None:
+    def __init__(
+        self, topic: str, partition: int, offset: int | None, error: object = None
+    ) -> None:
         self.topic = topic
         self.partition = partition
         self.offset = offset
@@ -289,11 +293,7 @@ def test_kafka_client_observe_uses_low_watermark_when_committed_offset_absent() 
             ],
             "get_watermark_offsets": (
                 lambda self, part, timeout, cached: (
-                    (0, 20)
-                    if part[1] == 0
-                    else (5, 11)
-                    if part[1] == 1
-                    else (7, 7)
+                    (0, 20) if part[1] == 0 else (5, 11) if part[1] == 1 else (7, 7)
                 )
             ),
             "close": lambda self: None,

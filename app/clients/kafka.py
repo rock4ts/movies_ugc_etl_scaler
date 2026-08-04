@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-
 from app.core.protocols import KafkaObservation
 
 if TYPE_CHECKING:
-    from confluent_kafka.admin import AdminClient
     from confluent_kafka import Consumer, TopicPartition
+    from confluent_kafka.admin import AdminClient
 
 
 class ConfluentKafkaLagClient:
@@ -28,7 +27,7 @@ class ConfluentKafkaLagClient:
 
     def _load_kafka_symbols(
         self,
-    ) -> tuple[int, type["TopicPartition"], type["Consumer"], "AdminClient"]:
+    ) -> tuple[int, type[TopicPartition], type[Consumer], AdminClient]:
         from confluent_kafka import OFFSET_INVALID, Consumer, TopicPartition
         from confluent_kafka.admin import AdminClient
 
@@ -44,7 +43,7 @@ class ConfluentKafkaLagClient:
                 raise ValueError(f"topic is missing from metadata: {topic}")
             if topic_metadata.error is not None:
                 raise ValueError(f"topic metadata error for {topic}: {topic_metadata.error}")
-            for partition_id in topic_metadata.partitions.keys():
+            for partition_id in topic_metadata.partitions:
                 partitions.append(self._topic_partition_cls(topic, partition_id))
         if not partitions:
             raise ValueError("no topic partitions resolved from metadata")
@@ -87,7 +86,8 @@ class ConfluentKafkaLagClient:
                         normalized_offset = int(committed_offset)
                     except (TypeError, ValueError) as exc:
                         raise ValueError(
-                            f"unexpected committed offset type for {partition.topic}:{partition.partition}"
+                            "unexpected committed offset type for "
+                            f"{partition.topic}:{partition.partition}"
                         ) from exc
                     effective_offset = normalized_offset if normalized_offset >= 0 else low_offset
                 total_lag += max(0, high_offset - effective_offset)

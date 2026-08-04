@@ -7,9 +7,9 @@ from pathlib import Path
 
 from app.core.protocols import ReplicaState
 
-
 LOGGER = logging.getLogger("ugc-etl-scaler")
 _TRANSITION_KEYWORDS = ("starting", "created", "restarting", "removing")
+
 
 class ComposeCommandError(RuntimeError):
     pass
@@ -79,7 +79,7 @@ class ComposeScaleBackend:
             state_text = str(row.get("State")).lower()
             if not state_text:
                 continue
-            if "running" == state_text:
+            if state_text == "running":
                 running += 1
                 continue
             if any(keyword == state_text for keyword in _TRANSITION_KEYWORDS):

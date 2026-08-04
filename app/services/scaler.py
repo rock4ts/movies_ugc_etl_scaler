@@ -14,7 +14,6 @@ from app.clients.kafka import ConfluentKafkaLagClient
 from app.core.config import Settings
 from app.core.protocols import KafkaObservation, LagProvider, ScaleBackend
 
-
 LOGGER = logging.getLogger("ugc-etl-scaler")
 
 
@@ -248,75 +247,102 @@ def run_scaler(
 
     lock_file = settings.state_file.with_suffix(".lock")
     with exclusive_lock(lock_file):
-        replica_state = scale_backend.replica_state()
-        current = replica_state.running_replicas
-        if replica_state.has_transitioning_replicas:
-            LOGGER.info("Service has transitioning replicas; skipping this run.")
-            return 0
+        return _execute_scaling_cycle(settings, policy, lag_provider, scale_backend)
 
-        if current < policy.min_workers:
-            LOGGER.warning("Worker count is below minimum; restoring %d.", policy.min_workers)
-            scale_backend.scale(policy.min_workers, settings.dry_run)
-            if not settings.dry_run:
-                write_scaler_state(
-                    settings.state_file,
-                    ScalerState(last_scaled_at=time.time()),
-                )
-            return 0
 
-        previous_state = read_scaler_state(settings.state_file)
-        observation = lag_provider.observe()
-        now: float = time.time()
-        incoming_rate = estimate_incoming_rate(observation, now, previous_state)
-        baseline_state = ScalerState(
-            last_scaled_at=previous_state.last_scaled_at,
-            observation_timestamp=now,
-            high_watermarks=observation.high_watermarks,
-        )
-
-        if incoming_rate is None:
-            LOGGER.info("No prior watermark baseline; skipping demand-based scaling for this run.")
-            if not settings.dry_run:
-                write_scaler_state(settings.state_file, baseline_state)
-            return 0
-
-        required_rate = policy.required_rate(incoming_rate, observation.total_lag)
-        target = desired_workers(current, required_rate, observation.partition_count, policy)
-        LOGGER.info(
-            (
-                "Consumer lag=%d incoming_rate=%.2f required_rate=%.2f "
-                "partitions=%d current=%d target=%d"
-            ),
-            observation.total_lag,
-            incoming_rate,
-            required_rate,
-            observation.partition_count,
-            current,
-            target,
-        )
-        if target == current:
-            if not settings.dry_run:
-                write_scaler_state(settings.state_file, baseline_state)
-            return 0
-
-        elapsed = now - previous_state.last_scaled_at
-        if elapsed < settings.cooldown_seconds:
-            LOGGER.info(
-                "Scaling suppressed by cooldown; %.0f seconds remain.",
-                settings.cooldown_seconds - elapsed,
-            )
-            if not settings.dry_run:
-                write_scaler_state(settings.state_file, baseline_state)
-            return 0
-
-        scale_backend.scale(target, settings.dry_run)
-        if not settings.dry_run:
-            write_scaler_state(
-                settings.state_file,
-                ScalerState(
-                    last_scaled_at=now,
-                    observation_timestamp=now,
-                    high_watermarks=observation.high_watermarks,
-                ),
-            )
+def _execute_scaling_cycle(
+    settings: Settings,
+    policy: ScalePolicy,
+    lag_provider: LagProvider,
+    scale_backend: ScaleBackend,
+) -> int:
+    replica_state = scale_backend.replica_state()
+    current = replica_state.running_replicas
+    if replica_state.has_transitioning_replicas:
+        LOGGER.info("Service has transitioning replicas; skipping this run.")
         return 0
+
+    if current < policy.min_workers:
+        return _restore_min_workers(settings, policy, scale_backend)
+
+    return _scale_from_demand(settings, policy, lag_provider, scale_backend, current)
+
+
+def _restore_min_workers(
+    settings: Settings,
+    policy: ScalePolicy,
+    scale_backend: ScaleBackend,
+) -> int:
+    LOGGER.warning("Worker count is below minimum; restoring %d.", policy.min_workers)
+    scale_backend.scale(policy.min_workers, settings.dry_run)
+    if not settings.dry_run:
+        write_scaler_state(
+            settings.state_file,
+            ScalerState(last_scaled_at=time.time()),
+        )
+    return 0
+
+
+def _scale_from_demand(
+    settings: Settings,
+    policy: ScalePolicy,
+    lag_provider: LagProvider,
+    scale_backend: ScaleBackend,
+    current: int,
+) -> int:
+    previous_state = read_scaler_state(settings.state_file)
+    observation = lag_provider.observe()
+    now: float = time.time()
+    incoming_rate = estimate_incoming_rate(observation, now, previous_state)
+    baseline_state = ScalerState(
+        last_scaled_at=previous_state.last_scaled_at,
+        observation_timestamp=now,
+        high_watermarks=observation.high_watermarks,
+    )
+
+    if incoming_rate is None:
+        LOGGER.info("No prior watermark baseline; skipping demand-based scaling for this run.")
+        if not settings.dry_run:
+            write_scaler_state(settings.state_file, baseline_state)
+        return 0
+
+    required_rate = policy.required_rate(incoming_rate, observation.total_lag)
+    target = desired_workers(current, required_rate, observation.partition_count, policy)
+    LOGGER.info(
+        (
+            "Consumer lag=%d incoming_rate=%.2f required_rate=%.2f "
+            "partitions=%d current=%d target=%d"
+        ),
+        observation.total_lag,
+        incoming_rate,
+        required_rate,
+        observation.partition_count,
+        current,
+        target,
+    )
+    if target == current:
+        if not settings.dry_run:
+            write_scaler_state(settings.state_file, baseline_state)
+        return 0
+
+    elapsed = now - previous_state.last_scaled_at
+    if elapsed < settings.cooldown_seconds:
+        LOGGER.info(
+            "Scaling suppressed by cooldown; %.0f seconds remain.",
+            settings.cooldown_seconds - elapsed,
+        )
+        if not settings.dry_run:
+            write_scaler_state(settings.state_file, baseline_state)
+        return 0
+
+    scale_backend.scale(target, settings.dry_run)
+    if not settings.dry_run:
+        write_scaler_state(
+            settings.state_file,
+            ScalerState(
+                last_scaled_at=now,
+                observation_timestamp=now,
+                high_watermarks=observation.high_watermarks,
+            ),
+        )
+    return 0

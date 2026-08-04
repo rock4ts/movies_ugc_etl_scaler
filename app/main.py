@@ -7,7 +7,6 @@ from pydantic import ValidationError
 from app.core.config import get_settings
 from app.services.scaler import run_scaler
 
-
 LOGGER = logging.getLogger("ugc-etl-scaler")
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
