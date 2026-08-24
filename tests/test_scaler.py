@@ -211,6 +211,16 @@ def test_compose_backend_replica_state_handles_transitioning(tmp_path: Path) -> 
     assert state.has_transitioning_replicas is True
 
 
+def test_compose_backend_replica_state_accepts_json_lines(tmp_path: Path) -> None:
+    backend = ComposeScaleBackend(tmp_path, "docker-compose.yml", "ugc-etl", 1.0)
+    backend._run_command = lambda _command: (  # type: ignore[attr-defined]
+        '{"State":"running"}\n{"State":"running"}'
+    )
+    state = backend.replica_state()
+    assert state.running_replicas == 2
+    assert state.has_transitioning_replicas is False
+
+
 def test_compose_backend_replica_state_rejects_invalid_json(tmp_path: Path) -> None:
     backend = ComposeScaleBackend(tmp_path, "docker-compose.yml", "ugc-etl", 1.0)
     backend._run_command = lambda _command: "not-json"  # type: ignore[attr-defined]

@@ -4,6 +4,7 @@ import json
 import logging
 import subprocess
 from pathlib import Path
+from typing import cast
 
 from app.core.protocols import ReplicaState
 
@@ -59,14 +60,16 @@ class ComposeScaleBackend:
         if not payload:
             return []
         try:
-            parsed = json.loads(payload)
-        except json.JSONDecodeError as exc:
-            raise ValueError("docker compose ps returned unparsable json") from exc
-        if isinstance(parsed, list):
-            return [row for row in parsed if isinstance(row, dict)]
-        if isinstance(parsed, dict):
-            return [parsed]
-        raise ValueError("docker compose ps returned an unexpected payload")
+            parsed: object = json.loads(payload)
+            values: list[object] = list(parsed) if isinstance(parsed, list) else [parsed]
+        except json.JSONDecodeError:
+            try:
+                values = [json.loads(line) for line in payload.splitlines()]
+            except json.JSONDecodeError as exc:
+                raise ValueError("docker compose ps returned unparsable json") from exc
+        if not all(isinstance(row, dict) for row in values):
+            raise ValueError("docker compose ps returned an unexpected payload")
+        return [cast(dict[str, object], row) for row in values]
 
     def replica_state(self) -> ReplicaState:
         output = self._run_command(
