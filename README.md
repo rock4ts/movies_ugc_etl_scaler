@@ -147,10 +147,22 @@ a Kubernetes Deployment.
 
 ## Tests
 
+Run the fast unit suite without Docker:
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
-pytest
+pytest tests/test_scaler.py
+```
+
+The functional suite runs pytest on the host against an isolated Docker Compose
+stack. It uses a real Kafka broker and the real Compose scaling backend, but
+scales only a harmless `test-worker` container:
+
+```bash
+docker compose -f docker-compose.tests.yaml up --build -d
+pytest tests/functional
+docker compose -f docker-compose.tests.yaml down -v
 ```
 
 ## Code quality (PEP pipeline)
