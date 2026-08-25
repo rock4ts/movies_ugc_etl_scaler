@@ -165,9 +165,23 @@ pytest tests/functional
 docker compose -f docker-compose.tests.yaml down -v
 ```
 
+GitHub Actions runs the same unit and functional suites. The functional job
+builds this isolated stack on the runner, reports its logs on failure, and
+always removes its containers and volumes.
+
 ## Code quality (PEP pipeline)
 
-Lint tooling includes pre-commit hook and github actions pipeline which run ruff formatter and linter checks.
+Lint tooling includes a pre-commit hook and the `ugc-etl-scaler-pep` GitHub
+Actions workflow. Relevant pushes and pull requests run these jobs in order:
+
+1. `ruff` checks formatting and lint rules.
+2. `unit-tests` runs `python -m pytest tests/test_scaler.py` without Docker.
+3. `functional-tests` runs `python -m pytest tests/functional` against
+   `docker-compose.tests.yaml`.
+
+The workflow is triggered by changes to Python and test files, dependency and
+tool configuration, the Docker test stack, or the workflow itself.
+
 With the virtual environment activated:
 
 ```bash
